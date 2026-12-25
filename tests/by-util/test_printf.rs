@@ -20,6 +20,7 @@ use uutests::new_ucmd;
 #[case::sub_q_string_non_printable(&["non-printable: %q", "\"$test\""], "non-printable: '\"$test\"'")]
 #[case::sub_q_string_special_non_printable(&["non-printable: %q", "test~"], "non-printable: test~")]
 #[case::sub_q_string_empty(&["%q", ""], "''")]
+#[case::sub_q_string_missing(&["%q|"], "|")]
 #[case::sub_q_string_lone_open_brace(&["%q", "{"], "'{'")]
 #[case::sub_q_string_lone_close_brace(&["%q", "}"], "'}'")]
 #[case::sub_q_string_brace_group(&["%q", "{a,b}"], "'{a,b}'")]
@@ -191,6 +192,18 @@ fn sub_q_string_validate_field_params() {
         .fails()
         .stdout_is("hello ")
         .stderr_is("printf: %7q: invalid conversion specification\n");
+}
+
+#[test]
+fn sub_b_q_string_reject_length_modifier() {
+    for spec in ["%zb", "%lq"] {
+        new_ucmd!()
+            .args(&[spec, "x"])
+            .fails_with_code(1)
+            .stderr_only(format!(
+                "printf: {spec}: invalid conversion specification\n"
+            ));
+    }
 }
 
 #[test]
@@ -496,6 +509,18 @@ fn test_extreme_exponent_does_not_overflow() {
         };
         new_ucmd!()
             .args(&[spec, "7E-8123456789012345678"])
+            .fails_with_code(1)
+            .stderr_contains("Numerical result out of range")
+            .stdout_is(zero);
+
+        // Same for hexadecimal floats whose binary exponent fits in an i64.
+        new_ucmd!()
+            .args(&[spec, "0x1p9223372036854775807"])
+            .fails_with_code(1)
+            .stderr_contains("Numerical result out of range")
+            .stdout_contains("inf");
+        new_ucmd!()
+            .args(&[spec, "0x1p-9223372036854775808"])
             .fails_with_code(1)
             .stderr_contains("Numerical result out of range")
             .stdout_is(zero);
@@ -1475,7 +1500,6 @@ fn test_zero_precision_above_formatter_limit() {
 }
 
 #[test]
-#[ignore = "the ignored characters must be quoted in the warning"]
 fn test_ignored_chars_warning_is_quoted() {
     let warning = "character(s) following character constant have been ignored";
     new_ucmd!()
